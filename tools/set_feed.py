@@ -5,8 +5,8 @@
     const QUOTA_FEED={owner:'YOUR_GITHUB_USER',repo:'quota-feed',branch:'main',path:'data/quota.json'};
 
 用法：
-    python3 tools/set_feed.py cards/quota-monitor/card.ai-card.json --owner mslclaw
-    python3 tools/set_feed.py card.ai-card.json --owner mslclaw --repo quota-feed \
+    python3 tools/set_feed.py cards/quota-monitor/card.ai-card.json --owner your-github-name
+    python3 tools/set_feed.py card.ai-card.json --owner your-github-name --repo quota-feed \
         --branch main --path data/quota.json -o my-card.json
 
 改完后建议再跑一次 tools/validate_card.py。

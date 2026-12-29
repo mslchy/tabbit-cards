@@ -10,7 +10,7 @@
 
 | 卡片 | 用途 | 依赖 | 文件 |
 |---|---|---|---|
-| **AI 额度速览** `quota-monitor` | 在首页用进度条汇总多个 AI 订阅（火山方舟、ChatGPT、Antigravity、OpenCode Go、阿里云百炼……）的已用百分比与重置时间 | 一个公开的 [quota-feed](https://github.com/mslclaw/quota-feed) 数据地址（或手动粘贴 JSON） | [`cards/quota-monitor/card.ai-card.json`](cards/quota-monitor/card.ai-card.json) |
+| **AI 额度速览** `quota-monitor` | 在首页用进度条汇总多个 AI 订阅（火山方舟、ChatGPT、Antigravity、OpenCode Go、阿里云百炼……）的已用百分比与重置时间 | 一份公开的 quota-feed 格式 JSON（自行托管 `data/quota.json`，或手动粘贴 JSON） | [`cards/quota-monitor/card.ai-card.json`](cards/quota-monitor/card.ai-card.json) |
 | **AIHOT 情报站** `aihot` | 首页卡片看 AIHOT 的精选、热点、AI 模型榜和各家额度重置监控，点条目跳转 aihot.news | 无（直连 aihot.news 公开接口；内置离线快照兜底） | [`cards/aihot/card.ai-card.json`](cards/aihot/card.ai-card.json) |
 | **示例卡片（最小骨架）** `minimal-card` | 模板：一个按钮、计数持久化、显示日期。做新卡片时从它改 | 无 | [`templates/minimal-card.json`](templates/minimal-card.json) |
 
@@ -42,7 +42,7 @@
 
 卡片接受两种数据来源：
 
-1. **公开 JSON 地址**：自己部署一份 [quota-feed](https://github.com/mslclaw/quota-feed)（定时把各家用量写进仓库的 `data/quota.json`），然后用 `tools/set_feed.py --owner <你>` 指过去。
+1. **公开 JSON 地址**：用任意定时更新的仓库承载采集器输出（把各家用量写进 `data/quota.json`，结构见下），然后用 `tools/set_feed.py --owner <你>` 指过去。本仓库只提供卡片，不附带采集器。
 2. **手动粘贴**：在卡片里点状态条 → 粘贴一份符合下面结构的 JSON（存在浏览器本地，不走网络）。
 
 ```json

@@ -5,7 +5,7 @@
 - 文件：[`card.ai-card.json`](card.ai-card.json)（约 548 KB，其中内嵌 Inter 字体占 ~470 KB）
 - 默认尺寸：`6x6`；支持 `3x3` / `6x3` / `3x6` / `6x6`
 - 实测版本：Tabbit 2.1.42.0（Linux），`runtimeApiVersion: 2`
-- 数据源：[quota-feed](https://github.com/mslclaw/quota-feed) 的 `data/quota.json`（或任何同结构的公开 JSON，或手动粘贴）
+- 数据源：一份公开的 `data/quota.json`（quota-feed 结构；用 `tools/set_feed.py --owner <你的GitHub用户名>` 指向自己的仓库，或任何同结构的公开 JSON，或手动粘贴）
 
 ## 截图
 
