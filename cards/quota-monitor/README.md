@@ -7,6 +7,12 @@
 - 实测版本：Tabbit 2.1.42.0（Linux），`runtimeApiVersion: 2`
 - 数据源：[quota-feed](https://github.com/mslclaw/quota-feed) 的 `data/quota.json`（或任何同结构的公开 JSON，或手动粘贴）
 
+## 截图
+
+| 列表布局 | 卡片布局 |
+|---|---|
+| ![列表布局](screenshot-list.png) | ![卡片布局](screenshot-tiles.png) |
+
 ## 它长什么样
 
 - 顶部标题「AI 额度速览」，下面一行状态：`N 个服务商 · 更新于 HH:MM`；右上角是刷新按钮（有自定义排序时还会出现「恢复默认顺序」）。

@@ -135,7 +135,7 @@ python3 -m http.server 8791
 
 1. **给 `requestJson` 传 `headers`** → `invalid_payload`。页问不支持自定义请求头，换公开数据源或改成用户粘贴。
 2. **域名没进 `origins`** → 请求被拒。origin 不带路径、不带通配符，只写 `https://host`。
-3. **`bridge` 漏声明** → `storage` / `requestJson` / `openModal` 用了却没声明，直接失败。
+3. **`bridge` 漏声明** → `storage` / `requestJson` / `openModal` / `openUrl` 用了却没声明，直接失败；跳外链用 `host.openUrl(url)`，不要用 `window.open`。
 4. **`ui` 里塞了 DOM/函数/Date** → 弹窗报「弹窗ui只能保存JSON数据」。
 5. **弹窗在 `await` 之后才触发** → 打开失败；必须从原始点击同步触发 `redraw()`。
 6. **`mount` 里没返回清理函数** → 定时器、拖拽监听越积越多。

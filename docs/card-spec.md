@@ -81,7 +81,7 @@
 
 ### `permissions.bridge`
 
-卡片能调用的宿主能力白名单。已见四种：
+卡片能调用的宿主能力白名单。已见五种：
 
 | 名称 | 对应能力 |
 |---|---|
@@ -89,6 +89,7 @@
 | `openModal` | `host.openModal()`，打开详情弹窗 |
 | `closeModal` | `host.closeModal()`，关闭弹窗 |
 | `requestJson` | `host.requestJson({url, method, body})`，匿名发 HTTP 请求 |
+| `openUrl` | `host.openUrl(url)`，用浏览器打开外部链接（额度卡之后的 AIHOT 卡片用到） |
 
 用哪个声明哪个；声明了 `modal` 表面却没给 `openModal` / `closeModal` 会被校验脚本拦下。
 
@@ -125,4 +126,5 @@
 | 请求失败、`invalid_payload` | 给 `requestJson` 传了 `headers` 或其他多余字段 |
 | 请求失败、域名被拒 | `permissions.network.origins` 没放行目标 origin |
 | 弹窗打不开 | 没声明 `surfaces.modal`，或 `bridge` 里缺 `openModal` / `closeModal`，或不是在点击回调里直接调用 |
+| 点条目/按钮打不开链接 | `bridge` 缺 `openUrl`，或没有调用 `host.openUrl(url)` |
 | 数据没保存 | `bridge` 没声明 `storage`，或没通过 `ctx.update()` 改状态 |

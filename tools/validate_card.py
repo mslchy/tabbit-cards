@@ -18,7 +18,7 @@ import tempfile
 from pathlib import Path
 
 KNOWN_SIZES = {"3x3", "6x3", "3x6", "6x6"}
-KNOWN_BRIDGE = {"storage", "openModal", "closeModal", "requestJson", "fetchData"}
+KNOWN_BRIDGE = {"storage", "openModal", "closeModal", "requestJson", "openUrl", "fetchData"}
 KNOWN_METHODS = {"GET", "POST", "PUT", "PATCH", "DELETE"}
 SECRET_PATTERNS = [
     (re.compile(r"gh[pousr]_[A-Za-z0-9]{20,}"), "GitHub token"),

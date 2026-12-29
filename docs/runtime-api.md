@@ -26,6 +26,7 @@ export default class Card extends HTMLElement { ... }
 | `host.requestJson(payload)` | 唯一合法的网络入口，见第 5 节 |
 | `host.openModal()` | 打开弹窗（壳替你调用，别自己在卡片里调） |
 | `host.closeModal()` | 关闭弹窗 |
+| `host.openUrl(url)` | 用浏览器打开外部链接（要 `bridge` 里有 `openUrl`）；调用后用 `.catch()` 处理失败，或 try/catch |
 | `host.fetchData(id, params?)` | 读取平台预置的数据源，没见过实际例子；普通卡片用不到 |
 
 ## 3. `mount(ctx)` 的 `ctx` 参数
@@ -98,6 +99,7 @@ const res = await host.requestJson({ url, method: 'GET' });
 - 目标 origin 必须在 `artifact.manifest.permissions.network.origins` 里，方法在 `methods` 里。
 - 返回的 `res.ok` 为 false 时要自己处理错误（`ctx.requestData` 会替你抛 `Error('HTTP <status>')`）。
 - 每次读数据都直接读公网；GitHub raw / jsDelivr 有 CDN 缓存，延迟可能到十几分钟。额度卡的做法是同时请求三个地址 + 加 `?t=Date.now()` 防本地缓存，并在快照超过 60 秒时才重新取。
+- 服务器看到的请求头由宿主决定（`Accept: application/json`，其余由浏览器补全，例如 `Accept-Encoding`）。个别接口对缺少压缩头的请求返回 406（aihot.news 实测如此）；在页问里正常，自己用 `curl` 调试时加 `--compressed`。
 
 ## 6. 弹窗（详情页）
 
@@ -140,6 +142,7 @@ const res = await host.requestJson({ url, method: 'GET' });
 - 自定义元素注册 + `tabbitHost` 赋值 + 存储（`localStorage`）+ `tabbit:storage-change` 广播
 - `requestJson`：同样的字段白名单校验（多传 `headers` 会抛 `invalid_payload`）+ origin allowlist 校验 + 示例数据/真实请求两种模式
 - `openModal` / `closeModal`：一个覆盖层 + 第二个弹窗表面实例，走同一套 `__v59_modal_*` 存储键
+- `openUrl`：不真开窗口，只在日志里记录会被打开的地址
 - 主题 CSS 变量（固定一组示例颜色）
 
 没模拟 / 与真实宿主可能不同：

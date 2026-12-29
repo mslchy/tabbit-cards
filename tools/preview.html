@@ -34,6 +34,7 @@
   <label>卡片
     <select id="preset">
       <option value="../cards/quota-monitor/card.ai-card.json">quota-monitor（额度监控）</option>
+      <option value="../cards/aihot/card.ai-card.json">aihot（AIHOT 情报站）</option>
       <option value="../templates/minimal-card.json">minimal-card（最小骨架）</option>
     </select>
   </label>
@@ -109,6 +110,31 @@ function createStore(key, listeners) {
   };
 }
 
+/* AIHOT 卡片的离线示例响应（按 URL 匹配；其他卡片仍走 SAMPLE） */
+function aihotSample(url) {
+  const now = new Date().toISOString();
+  if (url.pathname === '/api/v1/items') {
+    return { total: 2, items: [
+      { id: 'demo-1', title: '示例精选：第一条新闻标题', score: 88, publishedAt: now, source: { name: '示例来源' }, links: { aihot: 'https://aihot.news/items/demo-1' } },
+      { id: 'demo-2', title: '示例精选：第二条新闻标题', score: 81, publishedAt: now, source: { name: '示例来源' }, links: { aihot: 'https://aihot.news/items/demo-2' } }
+    ] };
+  }
+  if (url.pathname === '/api/v1/hot-topics') {
+    return { count: 1, items: [
+      { rank: 1, title: '示例热点：讨论最多的新闻', signalCount: 12, source: { name: '示例来源' }, links: { aihot: 'https://aihot.news/items/hot-1' } }
+    ] };
+  }
+  if (url.pathname.endsWith('-resets/recent')) {
+    return { monitor: { status: 'healthy' }, events: [
+      { id: 'demo-reset', title: '示例：额度重置已核实部分账户到账', status: 'confirmed', createdAt: now, url: 'https://aihot.news/demo-reset' }
+    ] };
+  }
+  if (url.pathname === '/leaderboard.md') {
+    return 'AIHOT 模型榜\n\n更新：2026-12-29 08:05\n共 12 个模型\n\n| 名次 | 模型 | 厂商 | AIHOT 评分 | 上线日期 | 价格 |\n|---|---|---|---|---|---|\n| 1 | [示例模型 A](https://aihot.news/leaderboard/demo-a) | 示例厂商 | 80.1 | 2026-01-01 | - |\n';
+  }
+  return null;
+}
+
 async function requestJsonFactory(mode, origins) {
   return async function requestJson(input) {
     if (!input || typeof input !== 'object') throw { errorCode: 'invalid_payload', message: 'payload 必须是对象' };
@@ -116,6 +142,8 @@ async function requestJsonFactory(mode, origins) {
     if (extra.length) throw { errorCode: 'invalid_payload', message: `host.requestJson 只接受 url / method / body，收到多余字段：${extra.join(', ')}` };
     const url = new URL(input.url);
     if (mode === 'sample') {
+      const aihot = url.hostname === 'aihot.news' ? aihotSample(url) : null;
+      if (aihot) { log('requestJson → 示例数据（' + url.pathname + '）'); return { status: 200, ok: true, data: aihot }; }
       log('requestJson → 示例数据');
       return { status: 200, ok: true, data: JSON.parse(JSON.stringify(SAMPLE)) };
     }
@@ -158,6 +186,10 @@ function mountCard({ slot, surface, cardJson, mod, store, mode, size }) {
       $('#modal-root').classList.add('open');
       return Promise.resolve();
     },
+    openUrl(url) {
+      log('openUrl → ' + url);
+      return Promise.resolve();
+    },
     async closeModal() {
       log('closeModal');
       $('#modal-root').classList.remove('open');
@@ -180,8 +212,12 @@ function mountModal() {
   const mhost = {
     ctx: { surface: 'modal', size: '6x6', colors: { ...THEME } },
     storage: store,
-    async requestJson(input) { return requestJsonLive(input, currentCard?.json?.artifact?.manifest?.permissions?.network?.origins); },
+    async requestJson(input) { return requestJsonLive(input, currentCard?.json?.artifact?.manifest?.permissions?.network?.origins, $('#mode').value); },
     openModal() { return Promise.resolve(); },
+    openUrl(url) {
+      log('modal openUrl → ' + url);
+      return Promise.resolve();
+    },
     async closeModal() {
       log('modal closeModal');
       $('#modal-root').classList.remove('open');
@@ -207,8 +243,8 @@ function broadcast(keys) {
 let store = createStore('tabbit-preview-state', (keys) => broadcast(keys));
 let modalStore = store;
 
-async function requestJsonLive(input, origins) {
-  const fn = await requestJsonFactory('live', origins);
+async function requestJsonLive(input, origins, mode) {
+  const fn = await requestJsonFactory(mode || 'live', origins);
   return fn(input);
 }
 
@@ -234,7 +270,13 @@ async function loadCard(json) {
   const el = mountCard({ slot, surface: 'card', cardJson: json, mod, store, mode: $('#mode').value, size: sizeSel.value });
   // mountCard 返回了替换后的卡片元素，重新挂回 slot
   slot.replaceChildren(el);
-  sizeSel.onchange = () => { $('#slot').dataset.size = sizeSel.value; el.dispatchEvent(new CustomEvent('tabbit:context-change')); };
+  sizeSel.onchange = () => {
+    $('#slot').dataset.size = sizeSel.value;
+    if (!currentCard) return;
+    const next = mountCard({ slot, surface: 'card', cardJson: currentCard.json, mod: currentCard.mod, store, mode: $('#mode').value, size: sizeSel.value });
+    slot.replaceChildren(next);
+    log('切换尺寸 → ' + sizeSel.value);
+  };
   log(`已加载：${json.catalog?.title || '未命名卡片'}（runtimeApiVersion ${json.artifact?.runtimeApiVersion}，sourceCode ${(json.artifact.sourceCode.length / 1024).toFixed(0)} KB）`);
 }
 

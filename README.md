@@ -11,6 +11,7 @@
 | 卡片 | 用途 | 依赖 | 文件 |
 |---|---|---|---|
 | **AI 额度速览** `quota-monitor` | 在首页用进度条汇总多个 AI 订阅（火山方舟、ChatGPT、Antigravity、OpenCode Go、阿里云百炼……）的已用百分比与重置时间 | 一个公开的 [quota-feed](https://github.com/mslclaw/quota-feed) 数据地址（或手动粘贴 JSON） | [`cards/quota-monitor/card.ai-card.json`](cards/quota-monitor/card.ai-card.json) |
+| **AIHOT 情报站** `aihot` | 首页卡片看 AIHOT 的精选、热点、AI 模型榜和各家额度重置监控，点条目跳转 aihot.news | 无（直连 aihot.news 公开接口；内置离线快照兜底） | [`cards/aihot/card.ai-card.json`](cards/aihot/card.ai-card.json) |
 | **示例卡片（最小骨架）** `minimal-card` | 模板：一个按钮、计数持久化、显示日期。做新卡片时从它改 | 无 | [`templates/minimal-card.json`](templates/minimal-card.json) |
 
 ## 快速开始：装上额度监控卡片
@@ -27,6 +28,15 @@
 4. 第一次打开，卡片会**同时**读三个地址（`raw.githubusercontent.com`、`cdn.jsdelivr.net`、GitHub Contents API），谁先返回就用谁、取 `generated_at` 最新的那份。读不到时点状态条，可以直接粘贴一份 `quota.json` 顶上。
 
 > 卡片只发匿名 GET，不带任何请求头 —— 页问的 `host.requestJson` 不支持自定义 header，所以数据源必须是**公开可读**的。
+
+**AIHOT 情报站**不需要配置：下载 [`cards/aihot/card.ai-card.json`](cards/aihot/card.ai-card.json) 直接导入，卡片自己读 aihot.news 的公开接口，读不到时用内置快照兜底。
+
+## 截图
+
+| 卡片 | 预览 |
+|---|---|
+| AI 额度速览 | ![额度列表](cards/quota-monitor/screenshot-list.png) ![额度卡片](cards/quota-monitor/screenshot-tiles.png) |
+| AIHOT 情报站 | ![首页](cards/aihot/screenshot-home.png) ![重置监控](cards/aihot/screenshot-reset.png) |
 
 ## 没有 quota-feed 怎么办
 
@@ -74,12 +84,13 @@
 
 4. 预览通过再导入页问 Tabbit。
 
-写卡片时的四条硬约束（细节和原因在 docs 里）：
+写卡片时的硬约束（细节和原因在 docs 里）：
 
 - `sourceCode` 是单个 ES module，默认导出继承 `HTMLElement` 的类；样式写在 Shadow DOM 里。
 - 网络只能走 `host.requestJson({url, method, body})`，**不能加 headers**，多一个字段会报 `invalid_payload`；目标域名必须在 `manifest.permissions.network.origins` 里。
 - 要存数据就在 `manifest.permissions.bridge` 里加 `storage`，用 `ctx.update(fn)` 改状态，宿主会帮你持久化。
 - 弹窗必须由主视图里的点击直接触发，并且 `manifest.surfaces` 要有 `modal`、`bridge` 要有 `openModal` / `closeModal`。
+- 点条目跳外链用 `host.openUrl(url)`，`bridge` 里要有 `openUrl`；别用 `window.open`。
 
 直接对 AI 说话时，可以用 [docs/prompt-template.md](docs/prompt-template.md) 里的提示词。
 
@@ -89,7 +100,7 @@
 |---|---|
 | [`tools/validate_card.py`](tools/validate_card.py) | 校验卡片 JSON 结构、manifest、`sourceCode` 语法（需要 node）、扫明显密钥 |
 | [`tools/set_feed.py`](tools/set_feed.py) | 改额度卡片的 quota-feed 数据源 owner/repo/branch/path |
-| [`tools/preview.html`](tools/preview.html) | 本地预览：模拟宿主存储 / 弹窗 / `requestJson`，支持示例数据离线跑；带尺寸切换。需要从仓库根目录起 HTTP 服务 |
+| [`tools/preview.html`](tools/preview.html) | 本地预览：模拟宿主存储 / 弹窗 / `requestJson` / `openUrl`，支持示例数据离线跑；带尺寸切换。需要从仓库根目录起 HTTP 服务 |
 
 预览示例：
 
@@ -97,6 +108,7 @@
 python3 -m http.server 8791
 # 浏览器打开：
 # http://127.0.0.1:8791/tools/preview.html?card=../cards/quota-monitor/card.ai-card.json
+# http://127.0.0.1:8791/tools/preview.html?card=../cards/aihot/card.ai-card.json
 # http://127.0.0.1:8791/tools/preview.html?card=../templates/minimal-card.json
 # 默认用「示例数据」离线跑；把「数据源」切到「真实请求」才会访问卡片里的 URL
 ```
@@ -106,7 +118,8 @@ python3 -m http.server 8791
 ```
 tabbit-cards/
 ├── cards/                  # 能直接用的首页卡片
-│   └── quota-monitor/      # 每张卡一个目录：卡片 JSON + README
+│   ├── quota-monitor/      # 每张卡一个目录：卡片 JSON + README + 截图
+│   └── aihot/              # AIHOT 情报站
 ├── magic/                  # 妙用（Tabbit 本地小应用）合集，先占位
 ├── templates/              # 起步模板
 ├── tools/                  # 校验 / 改数据源 / 本地预览
@@ -126,6 +139,7 @@ tabbit-cards/
 
 - 这些格式来自页问导出的卡片（`schemaVersion: 1`、`runtimeApiVersion: 2`、`renderer: "web-component"`）。页问升级后字段可能变，以实际导入为准。
 - `host.requestJson` 只接受 `{url, method, body}`；宿主固定 `Accept: application/json`、`credentials: "omit"`、`redirect: "error"`。
+- 个别数据接口对缺少 `Accept-Encoding` 的请求返回 406（aihot.news 即如此）；浏览器/宿主自带压缩头不受影响，`curl` 调试请加 `--compressed`。
 - 数据源必须有公网 HTTPS、匿名可读；私有仓库读不到。
 - raw.githubusercontent / jsDelivr 有几分钟 CDN 缓存（最坏约 15 分钟延迟），卡片本身也只在本地快照超过 60 秒时才重新取数。
 
