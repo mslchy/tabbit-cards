@@ -1,0 +1,265 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AI 卡片本地预览 · tabbit-cards</title>
+<style>
+  :root { color-scheme: light dark; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: system-ui, -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; background: #f4f5f7; color: #1c1e21; }
+  header { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; padding: 12px 16px; background: #fff; border-bottom: 1px solid #e3e5e8; position: sticky; top: 0; z-index: 10; }
+  header label { font-size: 13px; color: #4b4f56; }
+  select, button, input[type=file] { font: inherit; font-size: 13px; }
+  button { padding: 6px 12px; border: 1px solid #cfd4da; border-radius: 8px; background: #fff; cursor: pointer; }
+  button:hover { background: #f0f2f5; }
+  main { padding: 28px 16px 60px; display: flex; justify-content: center; }
+  #stage { display: flex; flex-wrap: wrap; gap: 20px; align-items: flex-start; }
+  .slot { position: relative; border-radius: 18px; background: #e9edf2; padding: 0; overflow: hidden; }
+  .slot > .card-host { width: 100%; height: 100%; display: block; }
+  .slot[data-size="3x3"] { width: 300px; height: 300px; }
+  .slot[data-size="3x6"] { width: 300px; height: 610px; }
+  .slot[data-size="6x3"] { width: 610px; height: 300px; }
+  .slot[data-size="6x6"] { width: 610px; height: 610px; }
+  #log { width: 100%; max-width: 900px; font: 12px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; color: #5b6168; white-space: pre-wrap; background: #fff; border: 1px solid #e3e5e8; border-radius: 10px; padding: 10px 12px; max-height: 180px; overflow: auto; }
+  #modal-root { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; background: rgba(15, 23, 42, .45); z-index: 50; padding: 24px; }
+  #modal-root.open { display: flex; }
+  #modal-root .modal-slot { width: min(680px, 100%); height: min(620px, 100%); border-radius: 18px; overflow: hidden; background: #f7f8fa; box-shadow: 0 24px 60px rgba(0, 0, 0, .28); }
+  #modal-root .modal-slot > .card-host { width: 100%; height: 100%; display: block; }
+  .err { color: #b42318; font-size: 13px; padding: 12px 16px; }
+</style>
+</head>
+<body>
+<header>
+  <label>卡片
+    <select id="preset">
+      <option value="../cards/quota-monitor/card.ai-card.json">quota-monitor（额度监控）</option>
+      <option value="../templates/minimal-card.json">minimal-card（最小骨架）</option>
+    </select>
+  </label>
+  <label>或选择本地 JSON <input id="file" type="file" accept=".json,application/json"></label>
+  <label>尺寸 <select id="size"></select></label>
+  <label>数据源 <select id="mode"><option value="sample">示例数据（离线）</option><option value="live">真实请求（走卡片里的 URL）</option></select></label>
+  <button id="reload" type="button">重新加载卡片</button>
+</header>
+<main>
+  <div id="stage">
+    <div class="slot" id="slot" data-size="6x6"><div class="card-host" id="host"></div></div>
+    <div id="log">等待加载…</div>
+  </div>
+</main>
+<div id="modal-root"><div class="modal-slot" id="modal-slot"></div></div>
+<script type="module">
+const SIZES = ['3x3', '6x3', '3x6', '6x6'];
+const THEME = {
+  '--tabbit-card-primary': '#2563eb',
+  '--tabbit-card-secondary': '#7c3aed',
+  '--tabbit-card-foreground': '#1c1e21',
+  '--tabbit-card-muted': '#6b7280',
+  '--tabbit-card-background': 'rgba(255,255,255,.92)',
+  '--tabbit-card-on-primary': '#ffffff'
+};
+const SAMPLE = {
+  schema: 1,
+  generated_at: new Date().toISOString(),
+  providers: [
+    { id: 'demo-a', name: '示例 · 服务 A', plan: '个人版', windows: [
+      { id: 'weekly', label: '本周', used_percent: 42, reset_at: new Date(Date.now() + 3 * 864e5).toISOString() },
+      { id: '5h', label: '5 小时', used_percent: 18, reset_at: new Date(Date.now() + 2 * 36e5).toISOString() }
+    ]},
+    { id: 'demo-b', name: '示例 · 服务 B', plan: '月度套餐', windows: [
+      { id: 'monthly', label: '本月 Credits', used_percent: 76, reset_at: new Date(Date.now() + 12 * 864e5).toISOString() }
+    ]},
+    { id: 'demo-c', name: '示例 · 服务 C', plan: '免费额度', windows: [
+      { id: 'weekly', label: 'Weekly', used_percent: 91, reset_at: new Date(Date.now() + 1.4 * 864e5).toISOString() }
+    ]}
+  ]
+};
+
+const $ = (s) => document.querySelector(s);
+const logEl = $('#log');
+const logs = [];
+function log(msg) {
+  logs.push(`[${new Date().toLocaleTimeString()}] ${msg}`);
+  logEl.textContent = logs.slice(-30).join('\n');
+}
+
+const sizeSel = $('#size');
+SIZES.forEach((s) => { const o = document.createElement('option'); o.value = s; o.textContent = s; sizeSel.append(o); });
+sizeSel.value = '6x6';
+sizeSel.addEventListener('change', () => { $('#slot').dataset.size = sizeSel.value; });
+
+let currentCard = null;   // { json, mod }
+let stamp = Date.now();
+
+/* ---------- 模拟宿主的本地存储（localStorage 持久化 + 跨表面事件） ---------- */
+function createStore(key, listeners) {
+  const read = () => { try { return JSON.parse(localStorage.getItem(key) || '{}'); } catch { return {}; } };
+  const write = (data) => localStorage.setItem(key, JSON.stringify(data));
+  return {
+    async get(name) {
+      const data = read();
+      return { entry: Object.prototype.hasOwnProperty.call(data, name) ? { key: name, value: data[name] } : null };
+    },
+    async set(name, value) {
+      const data = read(); data[name] = value; write(data);
+      if (typeof listeners === 'function') listeners([name]); else (listeners || []).forEach((fn) => fn([name]));
+      return { entry: { key: name, value } };
+    }
+  };
+}
+
+async function requestJsonFactory(mode, origins) {
+  return async function requestJson(input) {
+    if (!input || typeof input !== 'object') throw { errorCode: 'invalid_payload', message: 'payload 必须是对象' };
+    const extra = Object.keys(input).filter((k) => !['url', 'method', 'body'].includes(k));
+    if (extra.length) throw { errorCode: 'invalid_payload', message: `host.requestJson 只接受 url / method / body，收到多余字段：${extra.join(', ')}` };
+    const url = new URL(input.url);
+    if (mode === 'sample') {
+      log('requestJson → 示例数据');
+      return { status: 200, ok: true, data: JSON.parse(JSON.stringify(SAMPLE)) };
+    }
+    if (origins && origins.length && !origins.includes(url.origin)) {
+      throw { errorCode: 'network_origin_not_allowed', message: `manifest 没有放行 ${url.origin}` };
+    }
+    log('requestJson → ' + url.href);
+    const init = { method: (input.method || 'GET').toUpperCase(), credentials: 'omit', redirect: 'error', headers: { Accept: 'application/json' } };
+    if (input.body !== undefined) { init.headers['Content-Type'] = 'application/json'; init.body = JSON.stringify(input.body); }
+    const res = await fetch(url.href, init);
+    const text = await res.text();
+    let data = text;
+    try { data = JSON.parse(text); } catch {}
+    return { status: res.status, ok: res.ok, data };
+  };
+}
+
+/* ---------- 挂载一张卡片 ---------- */
+let cardTag = null;   // 每张卡片注册一个自定义元素标签，模拟宿主的注册流程
+
+function makeCardElement(mod) {
+  if (!cardTag) { cardTag = 'tabbit-preview-card-' + (++stamp); customElements.define(cardTag, mod.default); }
+  return document.createElement(cardTag);
+}
+
+function mountCard({ slot, surface, cardJson, mod, store, mode, size }) {
+  const origins = cardJson.artifact.manifest?.permissions?.network?.origins || [];
+
+  const host = {
+    ctx: { surface, size, colors: { ...THEME } },
+    storage: store,
+    async requestJson(input) {
+      const fn = await requestJsonFactory(mode, origins);
+      return fn(input);
+    },
+    openModal() {
+      if (surface === 'modal' || !currentCard) return Promise.resolve();
+      log('openModal');
+      mountModal();
+      $('#modal-root').classList.add('open');
+      return Promise.resolve();
+    },
+    async closeModal() {
+      log('closeModal');
+      $('#modal-root').classList.remove('open');
+      if (modalInstance && modalInstance.parentNode) modalInstance.parentNode.removeChild(modalInstance);
+      modalInstance = null;
+    }
+  };
+
+  const el = makeCardElement(mod);
+  el.classList.add('card-host');
+  Object.entries(THEME).forEach(([k, v]) => el.style.setProperty(k, v));
+  el.dataset.surface = surface;
+  el.tabbitHost = host;
+  return el;
+}
+
+let modalInstance = null;
+function mountModal() {
+  const slot = $('#modal-slot');
+  const mhost = {
+    ctx: { surface: 'modal', size: '6x6', colors: { ...THEME } },
+    storage: store,
+    async requestJson(input) { return requestJsonLive(input, currentCard?.json?.artifact?.manifest?.permissions?.network?.origins); },
+    openModal() { return Promise.resolve(); },
+    async closeModal() {
+      log('modal closeModal');
+      $('#modal-root').classList.remove('open');
+      if (modalInstance && modalInstance.parentNode) modalInstance.parentNode.removeChild(modalInstance);
+      modalInstance = null;
+    }
+  };
+  const mer = makeCardElement(currentCard.mod);
+  mer.classList.add('card-host');
+  mer.style.width = '100%'; mer.style.height = '100%'; mer.style.display = 'block';
+  Object.entries(THEME).forEach(([k, v]) => mer.style.setProperty(k, v));
+  const old = slot.querySelector('.card-host');
+  if (old) old.remove();
+  slot.append(mer);
+  modalInstance = mer;
+  mer.tabbitHost = mhost;
+}
+
+const listeners = new Set();
+function broadcast(keys) {
+  document.querySelectorAll('.card-host').forEach((el) => el.dispatchEvent(new CustomEvent('tabbit:storage-change', { detail: { keys } })));
+}
+let store = createStore('tabbit-preview-state', (keys) => broadcast(keys));
+let modalStore = store;
+
+async function requestJsonLive(input, origins) {
+  const fn = await requestJsonFactory('live', origins);
+  return fn(input);
+}
+
+/* ---------- 加载卡片文件 ---------- */
+async function loadCard(json) {
+  $('#modal-root').classList.remove('open');
+  modalInstance = null;
+  logs.length = 0; logEl.textContent = '';
+  window.addEventListener('error', (e) => log('window error: ' + (e.message || e.error)));
+  window.addEventListener('unhandledrejection', (e) => log('unhandled rejection: ' + (e.reason?.message || e.reason?.errorCode || e.reason)));
+
+  // 每次加载重置本地存储，避免旧卡片数据影响判断
+  localStorage.removeItem('tabbit-preview-state');
+  const mod = await import(URL.createObjectURL(new Blob([json.artifact.sourceCode], { type: 'text/javascript' })));
+  cardTag = null;   // 新模块 → 重新注册自定义元素
+  currentCard = { json, mod };
+  const sizes = json.artifact.manifest?.catalog?.supportedSizes || SIZES;
+  sizeSel.replaceChildren(...sizes.map((s) => { const o = document.createElement('option'); o.value = s; o.textContent = s; return o; }));
+  sizeSel.value = json.artifact.manifest?.catalog?.defaultSize || sizes[sizes.length - 1] || '6x6';
+  $('#slot').dataset.size = sizeSel.value;
+
+  const slot = $('#slot');
+  const el = mountCard({ slot, surface: 'card', cardJson: json, mod, store, mode: $('#mode').value, size: sizeSel.value });
+  // mountCard 返回了替换后的卡片元素，重新挂回 slot
+  slot.replaceChildren(el);
+  sizeSel.onchange = () => { $('#slot').dataset.size = sizeSel.value; el.dispatchEvent(new CustomEvent('tabbit:context-change')); };
+  log(`已加载：${json.catalog?.title || '未命名卡片'}（runtimeApiVersion ${json.artifact?.runtimeApiVersion}，sourceCode ${(json.artifact.sourceCode.length / 1024).toFixed(0)} KB）`);
+}
+
+async function boot() {
+  try {
+    const params = new URLSearchParams(location.search);
+    if (params.get('mode')) $('#mode').value = params.get('mode');
+    let cardUrl = params.get('card') || $('#preset').value;
+    const res = await fetch(cardUrl, { cache: 'no-store' });
+    if (!res.ok) throw new Error(`读取卡片失败：HTTP ${res.status} ${cardUrl}`);
+    await loadCard(await res.json());
+  } catch (err) {
+    logEl.textContent = '加载失败：' + (err.message || err);
+  }
+}
+
+$('#preset').addEventListener('change', () => boot());
+$('#file').addEventListener('change', async (e) => {
+  const f = e.target.files[0]; if (!f) return;
+  try { await loadCard(JSON.parse(await f.text())); } catch (err) { logEl.textContent = '解析失败：' + (err.message || err); }
+});
+$('#reload').addEventListener('click', () => boot());
+$('#mode').addEventListener('change', () => boot());
+
+boot();
+</script>
+</body>
+</html>
